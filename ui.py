@@ -68,7 +68,7 @@ class HUD(pygut.base.UIElement):
             
             e_text = const.DEBUG_FONT.render(f'Enemy {i+1}\nType: {e.type}\nState: {e.current_state.name}\nHP: {e.hp}/{e.max_hp}\n\n',
                                              False, const.DEBUG_TEXT_CLR, wraplength=const.DEBUG_TEXT_WIDTH)
-            self.debug_text.blit(e_text, (0, i*const.DEBUG_CHAR_HEIGHT))
+            self.debug_text.blit(e_text, (0, i*const.DEBUG_CHAR_HEIGHT*4))
             
             if e.attack is not None:
                 pygame.draw.rect(self.debug, const.DEBUG_ENEMY_ATK_CLR, e.attack.bounds, 1)

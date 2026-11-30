@@ -137,7 +137,7 @@ class Entity(GameElement):
             for e in pygut.app.platforms:
                 if self.collider.collides(e.collider):
                     if self.velocity.x < 0:
-                        self.move((self.collider.bounds.left - e.collider.bounds.right, 0))
+                        self.move((e.collider.bounds.right - self.collider.bounds.left, 0))
                     else:
                         self.move((e.collider.bounds.left - self.collider.bounds.right, 0))
                     
@@ -151,7 +151,7 @@ class Entity(GameElement):
         for e in pygut.app.platforms:
             if self.collider.collides(e.collider):
                 if self.velocity.y < 0:
-                    self.move((0, self.collider.bounds.top - e.collider.bounds.bottom))
+                    self.move((0, e.collider.bounds.bottom - self.collider.bounds.top))
                 else:
                     self.move((0, e.collider.bounds.top - self.collider.bounds.bottom))
                     
