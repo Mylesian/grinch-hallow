@@ -402,7 +402,7 @@ class Enemy(Entity, fsm.Machine):
         chasing = self.current_state == self.states[const.CHASE]
         if not chasing and self.target in options: return self.target
         goals = pygut.app.player.predict_next_platforms() if chasing else [(self.target, 1)]
-        return min(options, key=lambda o: sum(w * fsm.calc_f(o, g) for g, w in goals))
+        return min(options, key=lambda o: sum(w * fsm.calc_f(o, g) for g, w in goals)) if len(options) > 0 else pygut.app.platforms[0]
     
     def move_towards_target(self):
         if self.current_target.pos.x < self.pos.x: 
