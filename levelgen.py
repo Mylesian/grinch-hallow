@@ -32,7 +32,6 @@ SIDE_MARGIN = 0
 SPACING = 2 * BLOCK
 ATTEMPTS_PER_PLATFORM = 60
 
-
 class Level:
     def __init__(self, width, height, seed=None, ecto_chance=0.15, density=0.5):
         """

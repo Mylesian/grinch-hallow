@@ -13,10 +13,17 @@ player_img_dim = const.PLAYER_IMG_DIMENSIONS
 goblin_dim = const.GOBLIN_DIMENSIONS
 goblin_img_dim = const.GOBLIN_IMG_DIMENSIONS
 
+PREDICTION_STAY_WEIGHT = 3
+MOVE_TYPES = 6
+
+def move_type(a, b):
+    # 0-5: vertical (up, level, down) * 2 + horizontal (left, right) of platform b relative to platform a
+    v = 0 if b.top < a.top - 1 else 2 if b.top > a.top + 1 else 1
+    return v * 2 + (b.centerx >= a.centerx)
+
 class Entity(GameElement):
     def __init__(self, start_platform, hp, start_frame, iframe_time, hit_kb_speed, hitbox_dimensions, image_offset, speed_cap = None, falls = True):
         pos = (start_platform.centerx, start_platform.top + hitbox_dimensions[1]/2)
-        
         
         super().__init__((pos[X] + image_offset[X], pos[Y] + image_offset[Y]), start_frame,
                          RectCollider(pos[X], pos[Y], hitbox_dimensions[WIDTH], hitbox_dimensions[HEIGHT]))
@@ -177,6 +184,8 @@ class Player(Entity):
         super().__init__(start_platform, const.PLAYER_HP, self.idle_right, const.PLAYER_IFRAME_SEC, const.PLAYER_KB_SPEED, player_dim,
                          (0, (player_dim[HEIGHT]-player_img_dim[HEIGHT])/2), const.PLAYER_MAX_SPEED)
         self.current_platform = start_platform
+
+        self.last_platform, self.last_move, self.transition_matrix = start_platform, None, [[0] * MOVE_TYPES for _ in range(MOVE_TYPES)]
         
         self.set_inputs()
         
@@ -185,8 +194,12 @@ class Player(Entity):
         
     def update(self, **kwargs):
         super().update(**kwargs)
+
+        if self.current_platform is not self.last_platform: self.track_move(self.last_platform, self.current_platform)
         
         if not self.is_alive: return
+
+        self.check_bounds()
 
         for e in pygut.app.enemies:
             if not self.invincible:
@@ -282,6 +295,33 @@ class Player(Entity):
         super().die()
         self.death_timer.reset()
 
+    def track_move(self, og_plat, new_plat):
+        self.last_platform = new_plat
+        if new_plat not in og_plat.touching: return
+        move = move_type(og_plat, new_plat)
+        if self.last_move is not None: self.transition_matrix[self.last_move][move] += 1
+        self.last_move = move
+
+    def predict_next_platforms(self):
+        here, learned = self.current_platform, pygut.app.learned
+        row = learned[self.last_move] if self.last_move is not None else [sum(col) for col in zip(*learned)]
+        kinds = [move_type(here, p) for p in here.touching]
+        weights = [row[k] / kinds.count(k) for k in kinds]
+        total = sum(weights)
+        conf = total / (total + PREDICTION_STAY_WEIGHT)
+        return [(here, 1 - conf)] + [(p, conf * w / total) for p, w in zip(here.touching, weights) if w]
+    
+    def check_bounds(self):
+        if pygut.app.win.get_surface().get_rect().collidepoint(self.collider.bounds.center): return
+        self.damage(1, self.pos)
+        if not self.is_alive: return
+        floor = pygut.app.platforms[0]
+        self.move((floor.centerx - self.collider.bounds.centerx, floor.top - self.collider.bounds.bottom))
+        self.velocity.update(0, 0)
+        self.acceleration.x = 0
+        self.current_platform = self.last_platform = floor
+        self.last_move = None
+
 class Attack(RectCollider):
     def __init__(self, parent: Entity, size):
         self.parent = parent
@@ -357,19 +397,12 @@ class Enemy(Entity, fsm.Machine):
         self.current_target = None
     
     def next_step_towards(self):
-        if self.current_platform == self.target: return self.current_platform
         options = self.current_platform.touching
-        target = self.target
-
-        best_pos = 0
-        best_f = fsm.calc_f(options[0], target)
-        for i in range(1, len(options)):
-            f = fsm.calc_f(options[i], target)
-            if f < best_f:
-                best_pos = i
-                best_f = f
-        
-        return options[best_pos]
+        if self.current_platform == self.target: return self.current_platform
+        chasing = self.current_state == self.states[const.CHASE]
+        if not chasing and self.target in options: return self.target
+        goals = pygut.app.player.predict_next_platforms() if chasing else [(self.target, 1)]
+        return min(options, key=lambda o: sum(w * fsm.calc_f(o, g) for g, w in goals))
     
     def move_towards_target(self):
         if self.current_target.pos.x < self.pos.x: 
@@ -436,6 +469,9 @@ class Enemy(Entity, fsm.Machine):
     def face_player(self):
         if pygut.app.player.pos.x < self.pos.x: self.facing_right = False
         else: self.facing_right = True
+    def die(self):
+        super().die()
+        pygut.app.check_stage_clear()
 
 class Goblin(Enemy):
     def __init__(self, start_platform):
